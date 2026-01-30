@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>배당금 계산기 | Portfolio Planner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link
+      rel="stylesheet"
+      crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+    />
+    <style>
+      body {
+        background-color: #f2f4f6;
+        font-family: "Pretendard", sans-serif;
+        letter-spacing: -0.01em;
+      }
+      .toss-card {
+        background: white;
+        border-radius: 28px;
+        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
+      }
+      .input-base {
+        background-color: #f9fafb;
+        border-radius: 16px;
+        border: 2px solid transparent;
+        transition: all 0.2s;
+      }
+      .input-base:focus {
+        background-color: white;
+        border-color: #3182f6;
+        outline: none;
+      }
+    </style>
+  </head>
+  <body class="antialiased text-gray-900 pb-20">
+    <div id="app" class="max-w-2xl mx-auto px-5 py-8">
+      <section
+        class="toss-card p-8 mb-6 bg-gradient-to-br from-blue-600 to-blue-500 text-white shadow-xl shadow-blue-100"
+      >
+        <h2
+          class="text-blue-100 text-sm font-medium mb-2 uppercase tracking-tighter italic"
+        >
+          Investment Goal
+        </h2>
+        <div class="flex items-baseline gap-2 mb-8">
+          <span class="text-2xl font-bold">월</span>
+          <input
+            v-model.number="targetMonthlyDividend"
+            class="bg-transparent border-b-2 border-white/40 w-24 text-center font-black text-4xl outline-none focus:border-white transition-all"
+          />
+          <span class="text-2xl font-bold">만원 만들기</span>
+        </div>
+
+        <div class="bg-white/10 rounded-2xl p-6 backdrop-blur-md space-y-4">
+          <div
+            class="flex justify-between items-center border-b border-white/10 pb-4 text-sm"
+          >
+            <span class="text-blue-100 italic">Target Asset Size</span>
+            <span class="font-bold text-xl"
+              >{{ formatNumber(totalRequiredAmount) }}원</span
+            >
+          </div>
+          <div class="grid grid-cols-2 gap-4 pt-2">
+            <div class="text-center border-r border-white/10">
+              <p class="text-[10px] text-blue-100 mb-1 font-bold">현재 환율</p>
+              <input
+                v-model.number="exchangeRate"
+                class="bg-transparent border-b border-white/30 w-16 text-center font-bold outline-none"
+              />
+              원
+            </div>
+            <div class="text-center">
+              <p class="text-[10px] text-blue-100 mb-1 font-bold">
+                월 투자 가능 금액
+              </p>
+              <input
+                v-model.number="monthlySavings"
+                class="bg-transparent border-b border-white/30 w-16 text-center font-bold outline-none"
+              />
+              만원
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        v-if="stocks.length > 0"
+        class="toss-card p-6 mb-6 border-2 border-blue-500 bg-blue-50/30"
+      >
+        <h3 class="font-bold text-xl text-blue-600 mb-6">
+          이번 달 쇼핑 리스트 🛒
+        </h3>
+
+        <div class="space-y-4 mb-6">
+          <div
+            v-for="s in buyGuide"
+            :key="s.symbol"
+            class="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm"
+          >
+            <div>
+              <p class="font-bold text-gray-800 text-sm">{{ s.symbol }}</p>
+              <p class="text-[10px] text-gray-400 font-medium">
+                현재가 {{ formatNumber(s.priceKrw) }}원
+              </p>
+            </div>
+            <div class="text-right">
+              <p class="text-blue-600 font-black text-lg">
+                {{ s.sharesToBuy }}주 매수
+              </p>
+              <p class="text-[10px] text-gray-400">
+                약 {{ formatNumber(s.totalCost) }}원 필요
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="p-5 bg-white rounded-2xl text-center border border-blue-100"
+        >
+          <p class="text-xs text-gray-500 mb-1">매달 이만큼씩 사면 목표까지</p>
+          <p class="text-2xl font-black text-gray-800 tracking-tight">
+            {{ yearsAndMonthsToGoal }}
+          </p>
+          <p
+            v-if="isOverBudget"
+            class="text-[10px] text-red-500 mt-2 font-bold italic"
+          >
+            ⚠️ 저축액보다 매수 금액이 커요. 저축을 늘려볼까요?
+          </p>
+        </div>
+      </section>
+
+      <section class="toss-card p-6 mb-6">
+        <div class="flex justify-between items-center mb-4 text-gray-800">
+          <h3 class="font-bold text-lg">관심 종목 추가</h3>
+          <span
+            class="text-[10px] font-bold text-blue-500 bg-blue-50 px-2 py-1 rounded-full uppercase italic tracking-tighter"
+            >Finnhub Real-time</span
+          >
+        </div>
+        <div class="relative space-y-4">
+          <input
+            v-model="searchQuery"
+            @input="onSearch"
+            placeholder="AAPL, SCHD, 삼성전자 등"
+            class="w-full p-4 input-base text-lg shadow-sm"
+          />
+
+          <ul
+            v-if="searchResults.length > 0"
+            class="absolute z-50 w-full bg-white mt-2 border border-gray-100 rounded-3xl shadow-2xl p-2 max-h-60 overflow-y-auto"
+          >
+            <li
+              v-for="item in searchResults"
+              @click="selectStock(item)"
+              class="p-4 hover:bg-blue-50 cursor-pointer flex justify-between rounded-2xl transition"
+            >
+              <div>
+                <p class="font-bold text-gray-800 text-sm">{{ item.name }}</p>
+                <p class="text-[10px] text-gray-400">{{ item.symbol }}</p>
+              </div>
+            </li>
+          </ul>
+
+          <div
+            v-if="newStock.name"
+            class="p-5 bg-blue-50 rounded-2xl border border-blue-100"
+          >
+            <div class="grid grid-cols-2 gap-4 mb-4">
+              <div>
+                <p class="text-[10px] text-gray-400 mb-1 font-bold">
+                  현재가(원/달러)
+                </p>
+                <input
+                  v-model.number="newStock.price"
+                  class="w-full bg-white border-0 rounded-xl p-3 font-bold outline-none text-gray-700"
+                />
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400 mb-1 font-bold">
+                  연 배당률(%)
+                </p>
+                <input
+                  v-model.number="newStock.rate"
+                  class="w-full bg-white border-0 rounded-xl p-3 font-bold text-blue-600 outline-none"
+                />
+              </div>
+            </div>
+            <button
+              @click="addStock"
+              class="w-full bg-blue-600 text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition"
+            >
+              포트폴리오에 담기
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section
+        v-if="stocks.length > 0"
+        class="toss-card p-6 mb-6 overflow-hidden"
+      >
+        <h3
+          class="font-bold text-gray-400 px-1 mb-4 text-[10px] uppercase tracking-widest"
+        >
+          Portfolio Analytics
+        </h3>
+        <div class="overflow-x-auto -mx-6 px-6">
+          <table class="w-full text-sm text-left whitespace-nowrap">
+            <thead
+              class="bg-gray-50 text-[10px] text-gray-400 font-bold uppercase"
+            >
+              <tr>
+                <th class="py-3 px-4">종목</th>
+                <th class="py-3 px-4 text-right">현재가(원화)</th>
+                <th class="py-3 px-4 text-right">배당률</th>
+                <th class="py-3 px-4 text-right">목표 주수</th>
+                <th class="py-3 px-4 text-center">삭제</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <tr v-for="(s, i) in stocks" :key="i">
+                <td class="py-4 px-4 font-bold text-gray-800">
+                  {{ s.symbol }}
+                </td>
+                <td class="py-4 px-4 text-right font-bold text-gray-600">
+                  {{ formatNumber(s.isDomestic ? s.price : s.price *
+                  exchangeRate) }}원
+                </td>
+                <td class="py-4 px-4 text-right font-bold text-blue-600">
+                  {{ s.rate }}%
+                </td>
+                <td class="py-4 px-4 text-right font-extrabold text-blue-800">
+                  {{ calculateRequiredShares(s) }}주
+                </td>
+                <td class="py-4 px-4 text-center">
+                  <button
+                    @click="removeStock(i)"
+                    class="text-gray-300 hover:text-red-400"
+                  >
+                    ❌
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const { createApp, ref, computed, watch, onMounted } = Vue;
+
+      createApp({
+        setup() {
+          // 🚀 여기에 발급받은 Finnhub API Key를 넣으세요!
+          const API_KEY = "d5ucpm9r01qr4f88o6tgd5ucpm9r01qr4f88o6u0";
+
+          const targetMonthlyDividend = ref(100);
+          const exchangeRate = ref(1430);
+          const monthlySavings = ref(300);
+          const stocks = ref([]);
+          const searchQuery = ref("");
+          const searchResults = ref([]);
+          const newStock = ref({
+            name: "",
+            symbol: "",
+            price: 0,
+            rate: 0,
+            isDomestic: false,
+          });
+
+          // 데이터 보정 (삼성전자, SCHD 등)
+          const customDB = {
+            "005930.KS": { name: "삼성전자", rate: 2.1 },
+            SCHD: { name: "Schwab US Dividend Equity ETF", rate: 3.4 },
+          };
+
+          onMounted(() => {
+            const saved = localStorage.getItem("dividend-final-v13");
+            if (saved) {
+              const data = JSON.parse(saved);
+              stocks.value = data.stocks || [];
+              targetMonthlyDividend.value = data.goal || 100;
+              exchangeRate.value = data.rate || 1430;
+              monthlySavings.value = data.savings || 300;
+            }
+          });
+
+          watch(
+            [stocks, targetMonthlyDividend, exchangeRate, monthlySavings],
+            () => {
+              localStorage.setItem(
+                "dividend-final-v13",
+                JSON.stringify({
+                  stocks: stocks.value,
+                  goal: targetMonthlyDividend.value,
+                  rate: exchangeRate.value,
+                  savings: monthlySavings.value,
+                }),
+              );
+            },
+            { deep: true },
+          );
+
+          const onSearch = async () => {
+            if (searchQuery.value.length < 1) {
+              searchResults.value = [];
+              return;
+            }
+            try {
+              const res = await fetch(
+                `https://finnhub.io/api/v1/search?q=${searchQuery.value}&token=${API_KEY}`,
+              );
+              const data = await res.json();
+              searchResults.value = data.result
+                .slice(0, 5)
+                .map((item) => ({
+                  name: item.description,
+                  symbol: item.displaySymbol,
+                }));
+            } catch (e) {
+              console.error(e);
+            }
+          };
+
+          const selectStock = async (item) => {
+            let ticker = item.symbol;
+            if (item.name.includes("SAMSUNG ELECTRONICS")) ticker = "005930.KS";
+            searchQuery.value = item.name;
+            searchResults.value = [];
+            try {
+              const qRes = await fetch(
+                `https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${API_KEY}`,
+              );
+              const qData = await qRes.json();
+              const mRes = await fetch(
+                `https://finnhub.io/api/v1/stock/metric?symbol=${ticker}&metric=all&token=${API_KEY}`,
+              );
+              const mData = await mRes.json();
+              let divRate =
+                mData.metric?.dividendYieldIndicatedAnnual ||
+                (customDB[ticker] ? customDB[ticker].rate : 0);
+              newStock.value = {
+                name: item.name,
+                symbol: ticker,
+                price: qData.c || 0,
+                rate: divRate,
+                isDomestic: ticker.includes(".KS") || ticker.includes(".KQ"),
+              };
+            } catch (e) {
+              console.error(e);
+            }
+          };
+
+          const addStock = () => {
+            stocks.value.push({ ...newStock.value });
+            newStock.value = {
+              name: "",
+              symbol: "",
+              price: 0,
+              rate: 0,
+              isDomestic: false,
+            };
+            searchQuery.value = "";
+          };
+
+          const removeStock = (idx) => stocks.value.splice(idx, 1);
+
+          const buyGuide = computed(() => {
+            if (stocks.value.length === 0 || monthlySavings.value <= 0)
+              return [];
+            const budgetPerStock =
+              (monthlySavings.value * 10000) / stocks.value.length;
+            return stocks.value.map((s) => {
+              const priceKrw = s.isDomestic
+                ? s.price
+                : s.price * exchangeRate.value;
+              const shares =
+                priceKrw > 0 ? Math.floor(budgetPerStock / priceKrw) : 0;
+              return {
+                symbol: s.symbol,
+                priceKrw: priceKrw,
+                sharesToBuy: shares,
+                totalCost: shares * priceKrw,
+              };
+            });
+          });
+
+          const isOverBudget = computed(() => {
+            const totalCost = buyGuide.value.reduce(
+              (acc, cur) => acc + cur.totalCost,
+              0,
+            );
+            return totalCost > monthlySavings.value * 10000;
+          });
+
+          const totalRequiredAmount = computed(() => {
+            const targetYearly = targetMonthlyDividend.value * 12 * 10000;
+            if (stocks.value.length === 0) return 0;
+            const portion = targetYearly / stocks.value.length;
+            return stocks.value.reduce((acc, s) => {
+              const pKrw = s.isDomestic
+                ? s.price
+                : s.price * exchangeRate.value;
+              const div = pKrw * (s.rate / 100);
+              return acc + (div > 0 ? (portion / div) * pKrw : 0);
+            }, 0);
+          });
+
+          const yearsAndMonthsToGoal = computed(() => {
+            if (monthlySavings.value <= 0 || totalRequiredAmount.value <= 0)
+              return "-";
+            const totalMonths = Math.ceil(
+              totalRequiredAmount.value / (monthlySavings.value * 10000),
+            );
+            const years = Math.floor(totalMonths / 12);
+            const months = totalMonths % 12;
+            return years > 0 ? `${years}년 ${months}개월` : `${months}개월`;
+          });
+
+          const calculateRequiredShares = (s) => {
+            const targetYearly = targetMonthlyDividend.value * 12 * 10000;
+            const portion = targetYearly / stocks.value.length;
+            const pKrw = s.isDomestic ? s.price : s.price * exchangeRate.value;
+            const div = pKrw * (s.rate / 100);
+            return div > 0 ? Math.ceil(portion / div).toLocaleString() : "-";
+          };
+
+          const formatNumber = (n) =>
+            new Intl.NumberFormat().format(Math.round(n));
+
+          return {
+            targetMonthlyDividend,
+            exchangeRate,
+            monthlySavings,
+            stocks,
+            searchQuery,
+            searchResults,
+            newStock,
+            addStock,
+            removeStock,
+            buyGuide,
+            isOverBudget,
+            totalRequiredAmount,
+            yearsAndMonthsToGoal,
+            calculateRequiredShares,
+            formatNumber,
+            onSearch,
+            selectStock,
+          };
+        },
+      }).mount("#app");
+    </script>
+  </body>
+</html>
